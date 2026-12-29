@@ -17,7 +17,7 @@ This repo/fork, supports LiveContainer sources, so you can link this repo so you
 
 ## Contributing (not for this repo)
 
-See (Anuke official contribution oage) [CONTRIBUTING](CONTRIBUTING.md) for general code style and PR guidelines.
+See (Anuke official contribution page) [CONTRIBUTING](CONTRIBUTING.md) for general code style and PR guidelines.
 
 If you are a first-time contributor looking for features to implement or bugs to fix, see the issues tagged with 'candidate' [in the Mindustry-Suggestions repostiory](https://github.com/Anuken/Mindustry-Suggestions/issues?q=is%3Aissue%20state%3Aopen%20label%3Acandidate).
 
