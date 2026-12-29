@@ -15,9 +15,9 @@ The workflow by fork, can make a mindustry with java mods that an ios official a
 
 This repo/fork, supports LiveContainer sources, so you can link this repo so you can skip the download process of researching manually, and just get the latest build as soon as possible.
 
-## Contributing
+## Contributing (not for this repo)
 
-See [CONTRIBUTING](CONTRIBUTING.md) for general code style and PR guidelines.
+See (Anuke official contribution oage) [CONTRIBUTING](CONTRIBUTING.md) for general code style and PR guidelines.
 
 If you are a first-time contributor looking for features to implement or bugs to fix, see the issues tagged with 'candidate' [in the Mindustry-Suggestions repostiory](https://github.com/Anuken/Mindustry-Suggestions/issues?q=is%3Aissue%20state%3Aopen%20label%3Acandidate).
 
