@@ -44,7 +44,7 @@ public class IosLauncherDialog{
     private static int listLimit = initialListLimit;
     private static Table root, content;
 
-    private static final String[] pageNames = {"存档", "模组", "地图", "蓝图", "信息"};
+    private static final String[] pageNames = {"Saves", "Mods", "Maps", "Schematics", "Info"};
 
     //region lifecycle
 
@@ -104,13 +104,13 @@ public class IosLauncherDialog{
             t.table(main -> {
                 main.top().table(head -> {
                     head.table(title -> {
-                        title.add("Mindustry 启动器").fontScale(1.1f).pad(6f);
+                        title.add("Mindustry Launcher").fontScale(1.1f).pad(6f);
                         title.label(() -> "v" + Version.buildString()).color(Pal.gray).padRight(8f);
                     }).left().growX();
 
                     head.button(b -> {
                         b.image(Icon.play).scaling(Scaling.fit);
-                        b.add(" 启动游戏").fontScale(1.1f);
+                        b.add(" Launch Game").fontScale(1.1f);
                     }, Styles.flatTogglet, IosLauncherDialog::hide).pad(6f).minWidth(200f).height(70f);
                 }).growX().row();
             }).growX().top().pad(10f).row();
@@ -153,36 +153,36 @@ public class IosLauncherDialog{
 
     private static void buildSaves(){
         Fi dir = saveDirectory;
-        content.add(section("存档文件 (" + countFiles(dir, "msav") + ")")).row();
+        content.add(section("Save Files (" + countFiles(dir, "msav") + ")")).row();
         content.button(b -> {
             b.image(Icon.add);
-            b.add(" 导入存档 (.msav)");
+            b.add(" Import Save (.msav)");
         }, Styles.cleart, () -> importTo(dir, "msav")).pad(6f).height(56f).growX().row();
 
         Fi[] saves = listFiles(dir, "msav");
         if(saves.length == 0){
-            content.add(gray("暂无存档，开始一局游戏后即可在此管理。")).row();
+            content.add(gray("No saves yet. Start a game to manage saves here.")).row();
         }
         renderList(saves, f -> fileRow(f, true));
 
         content.row();
-        content.add(section("备份 (" + countFiles(backupsDir(), "msav") + ")")).padTop(16f).row();
-        content.button(b -> b.add(" 备份全部存档"), Styles.cleart, () -> {
+        content.add(section("Backups (" + countFiles(backupsDir(), "msav") + ")")).padTop(16f).row();
+        content.button(b -> b.add(" Backup All Saves"), Styles.cleart, () -> {
             Fi[] all = listFiles(dir, "msav");
             if(all.length == 0){
-                ui.showInfo("没有可备份的存档");
+                ui.showInfo("No saves to back up.");
                 return;
             }
             for(Fi f : all){
                 backupSave(f);
             }
-            ui.showInfo("已备份 " + all.length + " 个存档");
+            ui.showInfo("Backed up " + all.length + " save(s).");
             rebuild();
         }).pad(6f).height(56f).row();
 
         Fi[] backups = listFiles(backupsDir(), "msav");
         if(backups.length == 0){
-            content.add(gray("备份会保存在数据目录的 backups/ 下，可用于恢复。")).row();
+            content.add(gray("Backups are stored in backups/ inside the data directory for recovery.")).row();
         }
         renderList(backups, IosLauncherDialog::backupRow);
     }
@@ -196,49 +196,49 @@ public class IosLauncherDialog{
 
         if(isSave){
             row.button(Icon.pencil, Styles.clearNonei, () -> renameFile(f, dirOf(f)))
-                .size(52f).tooltip("重命名");
+                .size(52f).tooltip("Rename");
             row.button(Icon.download, Styles.clearNonei, () -> {
                 backupSave(f);
-                ui.showInfo("已备份");
+                ui.showInfo("Backed up.");
                 rebuild();
-            }).size(52f).tooltip("备份");
+            }).size(52f).tooltip("Backup");
         }
         row.button(Icon.upload, Styles.clearNonei, () -> share(f))
-            .size(52f).tooltip("导出/分享");
+            .size(52f).tooltip("Export / Share");
         row.button(Icon.trash, Styles.clearNonei, () -> {
-            ui.showConfirm("@confirm", "删除 " + f.nameWithoutExtension() + " ?", () -> {
+            ui.showConfirm("@confirm", "Delete " + f.nameWithoutExtension() + "?", () -> {
                 f.delete();
                 rebuild();
             });
-        }).size(52f).tooltip("删除");
+        }).size(52f).tooltip("Delete");
         return row;
     }
 
     private static Table backupRow(Fi f){
         Table row = new Table(Tex.pane);
         row.table(info -> {
-            info.add("[gray]备份[/gray] " + restoreName(f)).left().growX().wrap();
+            info.add("[gray]Backup[/gray] " + restoreName(f)).left().growX().wrap();
             info.add(gray(sizeText(f) + " · " + dateText(f))).right().color(Pal.gray).padLeft(8f);
         }).growX();
-        row.button(Icon.upload, Styles.clearNonei, () -> share(f)).size(52f).tooltip("导出");
+        row.button(Icon.upload, Styles.clearNonei, () -> share(f)).size(52f).tooltip("Export");
         row.button(Icon.refresh, Styles.clearNonei, () -> {
             Fi target = saveDirectory.child(restoreName(f));
-            ui.showConfirm("@confirm", "用该备份覆盖存档 " + target.nameWithoutExtension() + " ?", () -> {
+            ui.showConfirm("@confirm", "Overwrite save " + target.nameWithoutExtension() + " with this backup?", () -> {
                 try{
                     f.copyTo(target);
-                    ui.showInfo("已恢复");
+                    ui.showInfo("Restored.");
                     rebuild();
                 }catch(Throwable t){
                     ui.showException(t);
                 }
             });
-        }).size(52f).tooltip("恢复到此存档");
+        }).size(52f).tooltip("Restore to this save");
         row.button(Icon.trash, Styles.clearNonei, () -> {
-            ui.showConfirm("@confirm", "删除该备份?", () -> {
+            ui.showConfirm("@confirm", "Delete this backup?", () -> {
                 f.delete();
                 rebuild();
             });
-        }).size(52f).tooltip("删除备份");
+        }).size(52f).tooltip("Delete backup");
         return row;
     }
 
@@ -268,13 +268,13 @@ public class IosLauncherDialog{
 
     private static void renameFile(Fi f, Fi dir){
         TextInput input = new TextInput();
-        input.title = "重命名";
+        input.title = "Rename";
         input.text = f.nameWithoutExtension();
         input.accepted = name -> {
             if(name.isEmpty()) return;
             Fi target = dir.child(name + "." + f.extension());
             if(target.exists()){
-                ui.showInfo("同名文件已存在");
+                ui.showInfo("A file with that name already exists.");
                 return;
             }
             try{
@@ -293,31 +293,31 @@ public class IosLauncherDialog{
     //region mods
 
     private static void buildMods(){
-        content.add(section("模组文件 (" + countModFiles() + ")")).row();
+        content.add(section("Mod Files (" + countModFiles() + ")")).row();
         content.button(b -> {
             b.image(Icon.add);
-            b.add(" 导入模组 (.zip / .jar)");
+            b.add(" Import Mod (.zip / .jar)");
         }, Styles.cleart, () -> importTo(modDirectory, "zip", "jar")).pad(6f).height(56f).growX().row();
 
-        content.add(gray("启用/禁用后重启游戏生效。Java 模组需在构建时打包（见仓库说明）。")).row();
+        content.add(gray("Restart the game after enabling/disabling mods. Java mods must be bundled at build time.")).row();
 
         Fi[] mods = listFiles(modDirectory, "zip", "jar");
         if(mods.length == 0){
-            content.add(gray("暂无模组文件。")).row();
+            content.add(gray("No mod files yet.")).row();
         }
         renderList(mods, IosLauncherDialog::modRow);
     }
 
     private static void buildSchems(){
-        content.add(section("蓝图 (" + countFiles(schematicDirectory, "msch", "mschx") + ")")).row();
+        content.add(section("Schematics (" + countFiles(schematicDirectory, "msch", "mschx") + ")")).row();
         content.button(b -> {
             b.image(Icon.add);
-            b.add(" 导入蓝图 (.msch / .mschx)");
+            b.add(" Import Schematic (.msch / .mschx)");
         }, Styles.cleart, () -> importTo(schematicDirectory, "msch", "mschx")).pad(6f).height(56f).growX().row();
 
         Fi[] schems = listFiles(schematicDirectory, "msch", "mschx");
         if(schems.length == 0){
-            content.add(gray("暂无自定义蓝图。可在游戏内蓝图编辑器制作，或从其他设备导入。")).row();
+            content.add(gray("No custom schematics yet. Create them in-game or import from another device.")).row();
         }
         for(Fi f : schems){
             content.add(fileRow(f, false)).row();
@@ -334,22 +334,22 @@ public class IosLauncherDialog{
             info.add(gray(sizeText(f) + (metaName.equals(fileName) ? "" : " · id: " + metaName))).right().color(Pal.gray).padLeft(8f);
         }).growX();
 
-        CheckBox box = new CheckBox("启用");
+        CheckBox box = new CheckBox("Enabled");
         box.setProgrammaticChangeEvents(false);
         box.setChecked(Core.settings.getBool("mod-" + metaName + "-enabled", true));
         box.changed(() -> {
             Core.settings.put("mod-" + metaName + "-enabled", box.isChecked());
-            ui.showInfo("已保存，重启游戏后生效");
+            ui.showInfo("Saved. Restart the game to apply.");
         });
         row.add(box).padLeft(6f);
 
-        row.button(Icon.upload, Styles.clearNonei, () -> share(f)).size(52f).tooltip("导出");
+        row.button(Icon.upload, Styles.clearNonei, () -> share(f)).size(52f).tooltip("Export");
         row.button(Icon.trash, Styles.clearNonei, () -> {
-            ui.showConfirm("@confirm", "删除模组 " + fileName + " ?", () -> {
+            ui.showConfirm("@confirm", "Delete mod " + fileName + "?", () -> {
                 f.delete();
                 rebuild();
             });
-        }).size(52f).tooltip("删除");
+        }).size(52f).tooltip("Delete");
         return row;
     }
 
@@ -358,15 +358,15 @@ public class IosLauncherDialog{
     //region maps
 
     private static void buildMaps(){
-        content.add(section("自定义地图 (" + countFiles(customMapDirectory, "msav") + ")")).row();
+        content.add(section("Custom Maps (" + countFiles(customMapDirectory, "msav") + ")")).row();
         content.button(b -> {
             b.image(Icon.add);
-            b.add(" 导入地图 (.msav)");
+            b.add(" Import Map (.msav)");
         }, Styles.cleart, () -> importTo(customMapDirectory, "msav")).pad(6f).height(56f).growX().row();
 
         Fi[] maps = listFiles(customMapDirectory, "msav");
         if(maps.length == 0){
-            content.add(gray("暂无自定义地图。地图可在游戏内编辑器制作或从其他设备导入。")).row();
+            content.add(gray("No custom maps yet. Create them in the editor or import from another device.")).row();
         }
         renderList(maps, f -> fileRow(f, false));
     }
@@ -376,58 +376,58 @@ public class IosLauncherDialog{
     //region info
 
     private static void buildInfo(){
-        content.add(section("信息")).row();
+        content.add(section("Info")).row();
         content.table(g -> {
             g.left();
-            g.add("游戏版本").left().growX();
+            g.add("Game Version").left().growX();
             g.add("[gray]" + Version.buildString() + "[/gray]").right().row();
-            g.add("当前内存占用").left().growX();
+            g.add("Heap Usage").left().growX();
             g.add("[gray]" + formatSize(Core.app.getJavaHeap()) + "[/gray]").right().row();
-            g.add("数据目录").left().growX();
+            g.add("Data Directory").left().growX();
             g.add("[gray]" + shortPath(dataDirectory) + "[/gray]").right().row();
         }).pad(6f).growX().row();
 
-        content.add(section("存储用量")).padTop(14f).row();
+        content.add(section("Storage Usage")).padTop(14f).row();
         content.table(g -> {
             g.left();
-            dirStat(g, "存档", saveDirectory);
-            dirStat(g, "模组", modDirectory);
-            dirStat(g, "地图", customMapDirectory);
-            dirStat(g, "蓝图", schematicDirectory);
-            dirStat(g, "备份", backupsDir());
+            dirStat(g, "Saves", saveDirectory);
+            dirStat(g, "Mods", modDirectory);
+            dirStat(g, "Maps", customMapDirectory);
+            dirStat(g, "Schematics", schematicDirectory);
+            dirStat(g, "Backups", backupsDir());
         }).pad(6f).growX().row();
 
-        content.add(section("维护")).padTop(14f).row();
+        content.add(section("Maintenance")).padTop(14f).row();
         content.table(g -> {
             g.button(b -> {
                 b.image(Icon.trash);
-                b.add(" 清理临时缓存");
+                b.add(" Clear Temp Cache");
             }, Styles.cleart, () -> {
-                ui.showConfirm("@confirm", "清理临时文件与地图预览缓存?", () -> {
+                ui.showConfirm("@confirm", "Clear temporary files and map preview cache?", () -> {
                     deleteContents(tmpDirectory);
                     deleteContents(mapPreviewDirectory);
                     deleteContents(dataDirectory.child("assetCache"));
-                    ui.showInfo("已清理");
+                    ui.showInfo("Cleared.");
                     rebuild();
                 });
             }).growX().height(56f).pad(4f);
         }).growX().row();
 
         content.table(g -> {
-            CheckBox box = new CheckBox("跳过启动器，下次启动直接进入游戏");
+            CheckBox box = new CheckBox("Skip launcher and enter the game directly next time");
             box.setProgrammaticChangeEvents(false);
             box.setChecked(!isEnabled());
             box.changed(() -> Core.settings.put(enabledKey, !box.isChecked()));
             g.add(box).left().pad(10f);
         }).pad(6f).growX().row();
 
-        content.add(gray("本启动器由 Mindustry iOS 移植项目提供，游戏全部功能保持不变。")).pad(10f).row();
+        content.add(gray("Launcher provided by the Mindustry iOS port project. All game features remain unchanged.")).pad(10f).row();
     }
 
     private static void dirStat(Table g, String name, Fi dir){
         long[] stat = dirStat(dir);
         g.add(name).left().growX();
-        g.add("[gray]" + stat[0] + " 个文件 · " + formatSize(stat[1]) + "[/gray]").right().row();
+        g.add("[gray]" + stat[0] + " file(s) · " + formatSize(stat[1]) + "[/gray]").right().row();
     }
 
     //endregion
@@ -439,7 +439,7 @@ public class IosLauncherDialog{
             content.add(rowBuilder.get(files[i])).row();
         }
         if(files.length > limit){
-            content.button("显示全部 " + files.length + " 项", () -> {
+            content.button("Show all " + files.length + " items", () -> {
                 listLimit = Integer.MAX_VALUE;
                 rebuild();
             }).pad(8f).height(52f).growX().row();
@@ -450,7 +450,7 @@ public class IosLauncherDialog{
     private static String lastErrorLine(){
         try{
             Fi logFile = dataDirectory.child("last_log.txt");
-            if(!logFile.exists()) return "[lightgray]（无日志）[]";
+            if(!logFile.exists()) return "[lightgray](No log)[]";
             byte[] all = logFile.readBytes();
             String tail = new String(all, Math.max(0, all.length - 64 * 1024), Math.min(all.length, 64 * 1024), java.nio.charset.StandardCharsets.UTF_8);
             String[] lines = tail.split("\n");
@@ -460,9 +460,9 @@ public class IosLauncherDialog{
                     return "[scarlet]" + (l.length() > 110 ? l.substring(0, 110) + "…" : l) + "[]";
                 }
             }
-            return "[lightgray]（日志中无错误行）[]";
+            return "[lightgray](No error lines in log)[]";
         }catch(Throwable t){
-            return "[lightgray]（日志读取失败）[]";
+            return "[lightgray](Failed to read log)[]";
         }
     }
 
@@ -470,7 +470,7 @@ public class IosLauncherDialog{
 
     private static void checkUpdates(){
         ui.loadfrag.show("@loading");
-        Http.get("https://api.github.com/repos/2MaOcean/mindustry-ios/releases/tags/latest-ipa", res -> {
+        Http.get("https://api.github.com/repos/altRoot304/mindustry-ios/releases/tags/latest-ipa", res -> {
             ui.loadfrag.hide();
             try{
                 String json = res.getResultAsString();
@@ -480,9 +480,9 @@ public class IosLauncherDialog{
                 java.util.regex.Matcher mn = java.util.regex.Pattern
                     .compile("\"name\"\\s*:\\s*\"(Mindustry-iOS[^\"]*)\"").matcher(json);
                 String asset = mn.find() ? mn.group(1) : "(ipa)";
-                ui.showInfo("[accent]最新构建：[] " + asset + "\n发布时间(UTC)： " + updated +
-                    "\n本地版本： " + Version.buildString() +
-                    "\n\n若为更新版本，请从仓库 Release 页下载新 IPA 重新签名安装。");
+                ui.showInfo("[accent]Latest Build:[] " + asset + "\nPublished (UTC): " + updated +
+                    "\nLocal Version: " + Version.buildString() +
+                    "\n\nIf a newer version is available, update from your LiveContainer source or download the new IPA from Releases.");
             }catch(Throwable t){
                 ui.showException(t);
             }
@@ -504,22 +504,22 @@ public class IosLauncherDialog{
                 byte[] all = logFile.readBytes();
                 int from = Math.max(0, all.length - 32 * 1024);
                 text = new String(all, from, all.length - from, java.nio.charset.StandardCharsets.UTF_8);
-                if(from > 0) text = "[gray]（仅显示最后 32KB，完整日志可分享）\n\n[/gray]" + text;
+                if(from > 0) text = "[gray](Showing last 32KB; share for full log)\n\n[/gray]" + text;
             }catch(Throwable t){
-                text = "读取失败: " + t;
+                text = "Read failed: " + t;
             }
         }else{
-            text = "日志文件不存在（首次启动尚未生成）";
+            text = "Log file does not exist (not generated yet on first launch).";
         }
 
         final String displayText = text;
-        BaseDialog dialog = new BaseDialog("运行日志");
+        BaseDialog dialog = new BaseDialog("Run Log");
         dialog.cont.pane(p -> p.add(displayText).wrap().left().growX()).grow();
         dialog.buttons.defaults().height(56f).pad(4f);
         if(logFile.exists()){
             dialog.buttons.button(b -> {
                 b.image(Icon.upload);
-                b.add(" 分享完整日志");
+                b.add(" Share Full Log");
             }, () -> share(logFile));
         }
         dialog.buttons.button("@close", dialog::hide);
@@ -552,14 +552,14 @@ public class IosLauncherDialog{
 
     private static void importTo(Fi dir, String... extensions){
         FileChooserParams params = FileChooser.open(extensions);
-        params.title = "导入";
+        params.title = "Import";
         params.submitMulti(files -> {
             try{
                 for(Fi src : files){
                     Fi target = dir.child(src.name());
                     src.copyTo(target);
                 }
-                ui.showInfo("已导入 " + files.length + " 个文件");
+                ui.showInfo("Imported " + files.length + " file(s).");
                 page = pageOf(dir);
                 rebuild();
             }catch(Throwable t){
