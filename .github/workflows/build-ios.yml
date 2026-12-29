@@ -141,15 +141,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-ipa"
+          REPO="${{ github.repository }}"
           IPA_PATH="out/${{ steps.meta.outputs.ipa_name }}"
           JSON_PATH="out/apps.json"
+          IPA_NAME="$(basename "$IPA_PATH")"
+          JSON_NAME="$(basename "$JSON_PATH")"
+          RELEASE_TITLE="Mindustry iOS (${{ steps.meta.outputs.app_version }})"
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" "$IPA_PATH" "$JSON_PATH" \
-              --title "Mindustry iOS (${{ steps.meta.outputs.app_version }})" \
+              --title "$RELEASE_TITLE" \
               --notes "Unsigned IPA + LiveContainer/AltStore source JSON (apps.json)."
           else
-            gh release upload "$TAG" "$IPA_PATH" "$JSON_PATH" --clobber
+            for ASSET_NAME in "$IPA_NAME" "$JSON_NAME"; do
+              ASSET_ID=$(gh api "repos/${REPO}/releases/tags/${TAG}" \
+                --jq ".assets[] | select(.name == \"${ASSET_NAME}\") | .id" 2>/dev/null || true)
+              if [ -n "$ASSET_ID" ]; then
+                gh api -X DELETE "repos/${REPO}/releases/assets/${ASSET_ID}"
+              fi
+            done
+            gh release upload "$TAG" "$IPA_PATH" "$JSON_PATH"
+            gh release edit "$TAG" --title "$RELEASE_TITLE"
           fi
 
-          echo "source_url: https://github.com/${{ github.repository }}/releases/download/${TAG}/apps.json"
+          echo "source_url: https://github.com/${REPO}/releases/download/${TAG}/apps.json"
