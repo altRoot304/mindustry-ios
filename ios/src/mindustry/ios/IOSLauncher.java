@@ -9,7 +9,7 @@ import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
 import mindustry.game.EventType.*;
-import mindustry.net.*;
+import mindustry.net.*; 
 import mindustry.ui.FileChooser.*;
 import mindustry.ui.fragments.MenuFragment;
 import mindustry.ios.launcher.IosLauncherDialog;
@@ -30,6 +30,7 @@ import static org.robovm.apple.foundation.NSPathUtilities.*;
 @SuppressWarnings("deprecation")
 public class IOSLauncher extends IOSApplication.Delegate{
     private boolean forced;
+    private boolean hasBundledMods;
 
     @Override
     protected IOSApplication createApplication(){
@@ -81,27 +82,32 @@ public class IOSLauncher extends IOSApplication.Delegate{
                     Fi mods = Core.settings.getDataDirectory().child("mods");
                     mods.mkdirs();
                     final int[] copied = {0};
-                    for(Fi src : bundled.list()){
-                        if(src.isDirectory()) continue;
-                        Fi dst = mods.child(src.name());
-                        //install when missing, or overwrite when the bundled copy is a newer build
-                        if(!dst.exists() || dst.length() != src.length()){
-                            src.copyTo(dst);
-                            copied[0]++;
-                            //the game keys enabled-state by the mod's internal name
-                            String metaName = readModMetaName(dst);
-                            String key = "mod-" + metaName + "-enabled";
-                            if(Core.settings.get(key, null) == null){
-                                Core.settings.put(key, false);
+                    int found = 0;
+                    if(bundled.exists()){
+                        for(Fi src : bundled.list()){
+                            if(src.isDirectory()) continue;
+                            found++;
+                            Fi dst = mods.child(src.name());
+                            //install when missing, or overwrite when the bundled copy is a newer build
+                            if(!dst.exists() || dst.length() != src.length()){
+                                src.copyTo(dst);
+                                copied[0]++;
+                                //the game keys enabled-state by the mod's internal name
+                                String metaName = readModMetaName(dst);
+                                String key = "mod-" + metaName + "-enabled";
+                                if(Core.settings.get(key, null) == null){
+                                    Core.settings.put(key, false);
+                                }
+                                Log.info("[launcher] bundled mod installed: @ (id: @, disabled by default)", dst.name(), metaName);
                             }
-                            Log.info("[launcher] bundled mod installed: @ (id: @, disabled by default)", dst.name(), metaName);
                         }
                     }
+                    hasBundledMods = found > 0;
                     if(copied[0] > 0){
                         Core.settings.forceSave();
                         int count = copied[0];
                         Core.app.post(() -> {
-                            if(ui != null) ui.showInfo("已安装 " + count + " 个内置模组（默认禁用，可在启动器-模组 中启用）");
+                            if(ui != null) ui.showInfo("Installed " + count + " bundled mod(s) (disabled by default; enable in Launcher - Mods).");
                         });
                     }
                 }catch(Throwable t){
@@ -282,11 +288,13 @@ public class IOSLauncher extends IOSApplication.Delegate{
         boolean b = super.didFinishLaunching(application, options);
 
         Events.on(ClientLoadEvent.class, e -> Core.app.post(() -> Core.app.post(() -> {
-            //iOS port: show the launcher screen and register a main menu entry for it.
-            if(MenuFragment.customMenuButtons.isEmpty()){
-                MenuFragment.customMenuButtons.add(new MenuFragment.MenuButton("启动器", Icon.list, IosLauncherDialog::toggle));
+            //iOS port: only show the launcher screen and menu button if bundled mods exist.
+            if(hasBundledMods){
+                if(MenuFragment.customMenuButtons.isEmpty()){
+                    MenuFragment.customMenuButtons.add(new MenuFragment.MenuButton("Launcher", Icon.list, IosLauncherDialog::toggle));
+                }
+                IosLauncherDialog.maybeShow();
             }
-            IosLauncherDialog.maybeShow();
         })));
 
         Events.on(ClientLoadEvent.class, e -> Core.app.post(() -> Core.app.post(() -> Core.scene.table(Styles.black9, t -> {
