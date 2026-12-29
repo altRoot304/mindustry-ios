@@ -18,6 +18,9 @@ on:
         required: false
         default: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     # macos-15: Xcode 16.x, proven RoboVM AOT compatibility (same stack as
@@ -58,17 +61,37 @@ jobs:
           if [ -n "${{ github.event.inputs.build_version }}" ]; then
             ARGS="$ARGS -Pbuildversion=${{ github.event.inputs.build_version }}"
           else
-            ARGS="$ARGS -Pbuildversion=$(date +%Y%m%d.%H%M)"
+            ARGS="$ARGS -Pbuildversion=$(date -u +%Y%m%d.%H%M)"
           fi
           if [ "${{ github.event.inputs.with_java_mods }}" != "true" ]; then
             rm -rf ios/javamods
           fi
           ./gradlew $ARGS
 
-      - name: Collect IPA
+      - name: Collect IPA and compute metadata
+        id: meta
         run: |
           mkdir -p out
-          find ios/build -name "*.ipa" -exec cp {} out/ \;
+          IPA=$(find ios/build -name "*.ipa" | head -n 1)
+          test -n "$IPA"
+
+          if [ -n "${{ github.event.inputs.build_version }}" ]; then
+            BUILD_VER="${{ github.event.inputs.build_version }}"
+          else
+            BUILD_VER="$(date -u +%Y%m%d.%H%M)"
+          fi
+
+          APP_VERSION="8.${BUILD_VER}"
+          IPA_NAME="Mindustry-iOS-${BUILD_VER}.ipa"
+          cp "$IPA" "out/${IPA_NAME}"
+
+          SIZE_BYTES=$(stat -f%z "out/${IPA_NAME}")
+          VERSION_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "version_date=${VERSION_DATE}" >> "$GITHUB_OUTPUT"
           ls -la out/
 
       - name: Upload unsigned IPA
@@ -78,15 +101,55 @@ jobs:
           path: out/*.ipa
           if-no-files-found: error
 
-      - name: Publish IPA to release
+      - name: Generate LiveContainer / AltStore source JSON
+        run: |
+          TAG="latest-ipa"
+          REPO="${{ github.repository }}"
+          IPA_NAME="${{ steps.meta.outputs.ipa_name }}"
+          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/${IPA_NAME}"
+          SOURCE_URL="https://github.com/${REPO}/releases/download/${TAG}/apps.json"
+
+          # Change this if your IPA's Info.plist uses a different CFBundleIdentifier
+          BUNDLE_ID="io.anuke.mindustry"
+
+          cat > out/apps.json <<EOF
+          {
+            "name": "Mindustry iOS",
+            "identifier": "${REPO//\//.}.source",
+            "subtitle": "Unsigned iOS builds for LiveContainer",
+            "sourceURL": "${SOURCE_URL}",
+            "apps": [
+              {
+                "name": "Mindustry",
+                "bundleIdentifier": "${BUNDLE_ID}",
+                "developerName": "Anuken / iOS Port",
+                "version": "${{ steps.meta.outputs.app_version }}",
+                "versionDate": "${{ steps.meta.outputs.version_date }}",
+                "versionDescription": "Unsigned IPA built with min iOS ${{ github.event.inputs.min_ios }} (java mods: ${{ github.event.inputs.with_java_mods }}).",
+                "downloadURL": "${DOWNLOAD_URL}",
+                "localizedDescription": "Mindustry port for iOS. Install via LiveContainer (JIT-Less / certificate import required).",
+                "iconURL": "https://raw.githubusercontent.com/${REPO}/main/ios/assets/Icon.png",
+                "tintColor": "f5a623",
+                "size": ${{ steps.meta.outputs.size_bytes }}
+              }
+            ]
+          }
+          EOF
+
+      - name: Publish IPA and apps.json to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-ipa"
-          IPA=$(find out -name "*.ipa" | head -1)
-          IPA_NAME="Mindustry-iOS-${{ inputs.build_version || 'latest' }}.ipa"
-          cp "$IPA" "$IPA_NAME"
-          gh release create "$TAG" "$IPA_NAME" --title "Mindustry iOS build ${{ inputs.build_version || 'latest' }}" \
-            --notes "Unsigned IPA - self-sign with Sideloadly/AltStore. Launcher + bundled mods included." || \
-          gh release upload "$TAG" "$IPA_NAME" --clobber
-          echo "release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
+          IPA_PATH="out/${{ steps.meta.outputs.ipa_name }}"
+          JSON_PATH="out/apps.json"
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$IPA_PATH" "$JSON_PATH" \
+              --title "Mindustry iOS (${{ steps.meta.outputs.app_version }})" \
+              --notes "Unsigned IPA + LiveContainer/AltStore source JSON (apps.json)."
+          else
+            gh release upload "$TAG" "$IPA_PATH" "$JSON_PATH" --clobber
+          fi
+
+          echo "source_url: https://github.com/${{ github.repository }}/releases/download/${TAG}/apps.json"
