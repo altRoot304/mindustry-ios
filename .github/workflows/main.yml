@@ -1,0 +1,162 @@
+# Repository structure, module layout, and dependency map generator
+name: Repo Map & Dependency Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_depth:
+        description: "Max directory depth for full tree (1-5)"
+        required: false
+        default: "3"
+      scan_non_ascii:
+        description: "Scan ios/ and scripts for non-ASCII strings (true/false)"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  map-repo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Generate repository map & dependency report
+        run: |
+          set -euo pipefail
+          mkdir -p repo-map-out
+
+          MAX_DEPTH="${{ github.event.inputs.max_depth }}"
+          case "$MAX_DEPTH" in
+            1|2|3|4|5) ;;
+            *) MAX_DEPTH="3" ;;
+          esac
+
+          HEAD_SHA=$(git rev-parse --short HEAD)
+          HEAD_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "detached")
+          GEN_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          # 1. Directory tree (excluding heavy/noise folders)
+          find . \
+            \( -path './.git' -o -path './.gradle' -o -path './build' -o -path './*/build' -o -path './repo-map-out' \) -prune \
+            -o -maxdepth "$MAX_DEPTH" -print \
+            | sort > repo-map-out/tree.txt
+
+          # 2. Key build & dependency files inventory
+          {
+            echo "=== Top-Level Build & Config Files ==="
+            for f in settings.gradle settings.gradle.kts build.gradle build.gradle.kts gradle.properties gradlew .robovm* robovm.xml robovm.properties; do
+              if [ -e "$f" ]; then
+                echo "[FOUND] $f"
+              fi
+            done
+
+            echo ""
+            echo "=== Submodules & Workflows ==="
+            [ -f .gitmodules ] && cat .gitmodules || echo "(no .gitmodules)"
+            echo "--- .github/workflows ---"
+            ls -la .github/workflows 2>/dev/null || echo "(none)"
+
+            echo ""
+            echo "=== Gradle Subprojects / Dependencies (grep) ==="
+            grep -rnE "include\(|implementation|api|compileOnly|robovm|minios|buildversion|javamods|bundled-mods" \
+              settings.gradle* build.gradle* ios/build.gradle* 2>/dev/null \
+              | head -n 200 || echo "(no matches)"
+
+            echo ""
+            echo "=== Bundled Java Mods & iOS Launcher Files ==="
+            find ios/javamods ios/src -maxdepth 5 -type f 2>/dev/null | sort || echo "(none)"
+          } > repo-map-out/dependencies.txt
+
+          # 3. Optional non-ASCII scan (useful for spotting leftover Asian UI strings)
+          NON_ASCII_COUNT=0
+          if [ "${{ github.event.inputs.scan_non_ascii }}" = "true" ]; then
+            {
+              echo "=== Non-ASCII Lines in ios/ (capped at 120 lines) ==="
+              grep -rnP "[^\x00-\x7F]" ios/src 2>/dev/null | head -n 120 || true
+            } > repo-map-out/non-ascii.txt
+            NON_ASCII_COUNT=$(wc -l < repo-map-out/non-ascii.txt | tr -d ' ')
+          fi
+
+          # 4. Build REPO_MAP.md
+          TOTAL_FILES=$(find . -path './.git' -prune -o -type f -print | wc -l | tr -d ' ')
+          JAVA_COUNT=$(find . -path './.git' -prune -o -name '*.java' -print | wc -l | tr -d ' ')
+          KT_COUNT=$(find . -path './.git' -prune -o -name '*.kt' -print | wc -l | tr -d ' ')
+
+          {
+            echo "# Repository Map: \`${{ github.repository }}\`"
+            echo ""
+            echo "- **Generated (UTC):** \`${GEN_TIME}\`"
+            echo "- **Commit:** \`${HEAD_SHA}\` (\`${HEAD_BRANCH}\`)"
+            echo "- **Total files:** ${TOTAL_FILES} | **Java:** ${JAVA_COUNT} | **Kotlin:** ${KT_COUNT}"
+            echo "- **Tree depth:** ${MAX_DEPTH}"
+            echo ""
+            echo "## Module Counts"
+            echo ""
+            echo "| Directory | Files |"
+            echo "|---|---:|"
+            for d in ios core desktop android server assets tests .github; do
+              if [ -d "$d" ]; then
+                c=$(find "$d" -type f | wc -l | tr -d ' ')
+                echo "| \`$d/\` | $c |"
+              fi
+            done
+            echo ""
+            echo "## Dependencies & Build Hooks"
+            echo ""
+            echo '```text'
+            head -n 120 repo-map-out/dependencies.txt
+            echo '```'
+            echo ""
+            echo "## Directory Tree"
+            echo ""
+            echo '```text'
+            head -n 250 repo-map-out/tree.txt
+            echo '```'
+            if [ "${{ github.event.inputs.scan_non_ascii }}" = "true" ]; then
+              echo ""
+              echo "## Non-ASCII Check (ios/src)"
+              echo ""
+              echo "Matched lines (capped at 120): **${NON_ASCII_COUNT}**"
+              echo ""
+              echo '```text'
+              cat repo-map-out/non-ascii.txt
+              echo '```'
+            fi
+          } > repo-map-out/REPO_MAP.md
+
+          cp repo-map-out/REPO_MAP.md "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Repo Map artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: repo-map-bundle
+          path: repo-map-out/*
+          if-no-files-found: error
+
+      - name: Publish REPO_MAP.md to rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest-repo-map"
+          REPO="${{ github.repository }}"
+          MAP_PATH="repo-map-out/REPO_MAP.md"
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$MAP_PATH" \
+              --title "Repository Map (${{ github.sha }})" \
+              --notes "Auto-generated repository structure and dependency snapshot."
+          else
+            ASSET_ID=$(gh api "repos/${REPO}/releases/tags/${TAG}" \
+              --jq '.assets[] | select(.name == "REPO_MAP.md") | .id' 2>/dev/null || true)
+            if [ -n "$ASSET_ID" ]; then
+              gh api -X DELETE "repos/${REPO}/releases/assets/${ASSET_ID}"
+            fi
+            gh release upload "$TAG" "$MAP_PATH"
+            gh release edit "$TAG" --title "Repository Map (${{ github.sha }})"
+          fi
