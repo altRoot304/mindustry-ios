@@ -9,6 +9,12 @@ _[Trello Board](https://trello.com/b/aE2tcUwF/mindustry-40-plans)_
 _[Wiki](https://mindustrygame.github.io/wiki)_  
 _[Javadoc](https://mindustrygame.github.io/docs/)_ 
 
+## Features and Const
+
+The workflow by fork, can make a mindustry with java mods that an ios official app cant because of Apple rules. But some mods, that require Just In Time, will fail/crash, because of Apple sandbox system. 
+
+This repo/fork, supports LiveContainer sources, so you can link this repo so you can skip the download process of researching manually, and just get the latest build as soon as possible.
+
 ## Contributing
 
 See [CONTRIBUTING](CONTRIBUTING.md) for general code style and PR guidelines.
