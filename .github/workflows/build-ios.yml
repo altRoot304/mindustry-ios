@@ -9,7 +9,7 @@ on:
         required: false
         default: "15.0"
       build_version:
-        description: "Build version string; app version becomes 8.<this> (empty = timestamp)"
+        description: "Build version string; app version becomes 8.<this> (empty = copy Anuke's latest version)"
         required: false
         default: ""
       with_java_mods:
@@ -32,6 +32,23 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
+
+      - name: Resolve build version
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${{ github.event.inputs.build_version }}" ]; then
+            BUILD_VER="${{ github.event.inputs.build_version }}"
+          else
+            LATEST_TAG=$(gh release view -R Anuken/Mindustry --json tagName --jq '.tagName' 2>/dev/null || true)
+            BUILD_VER="${LATEST_TAG#v}"
+            if [ -z "$BUILD_VER" ]; then
+              BUILD_VER="$(date -u +%Y%m%d.%H%M)"
+            fi
+          fi
+          echo "build_version=${BUILD_VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved build_version: ${BUILD_VER}"
 
       - name: Clone Arc into the expected sibling directory
         run: |
@@ -58,11 +75,7 @@ jobs:
           if [ -n "${{ github.event.inputs.min_ios }}" ]; then
             ARGS="$ARGS -Pminios=${{ github.event.inputs.min_ios }}"
           fi
-          if [ -n "${{ github.event.inputs.build_version }}" ]; then
-            ARGS="$ARGS -Pbuildversion=${{ github.event.inputs.build_version }}"
-          else
-            ARGS="$ARGS -Pbuildversion=$(date -u +%Y%m%d.%H%M)"
-          fi
+          ARGS="$ARGS -Pbuildversion=${{ steps.ver.outputs.build_version }}"
           if [ "${{ github.event.inputs.with_java_mods }}" != "true" ]; then
             rm -rf ios/javamods
           fi
@@ -75,12 +88,7 @@ jobs:
           IPA=$(find ios/build -name "*.ipa" | head -n 1)
           test -n "$IPA"
 
-          if [ -n "${{ github.event.inputs.build_version }}" ]; then
-            BUILD_VER="${{ github.event.inputs.build_version }}"
-          else
-            BUILD_VER="$(date -u +%Y%m%d.%H%M)"
-          fi
-
+          BUILD_VER="${{ steps.ver.outputs.build_version }}"
           APP_VERSION="8.${BUILD_VER}"
           IPA_NAME="Mindustry-iOS-${BUILD_VER}.ipa"
           cp "$IPA" "out/${IPA_NAME}"
