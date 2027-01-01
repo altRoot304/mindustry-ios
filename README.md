@@ -9,6 +9,12 @@ _[Trello Board](https://trello.com/b/aE2tcUwF/mindustry-40-plans)_
 _[Wiki](https://mindustrygame.github.io/wiki)_  
 _[Javadoc](https://mindustrygame.github.io/docs/)_ 
 
+## About (random stuff)
+
+this repo was made to have a reliable system to play mindustry on ios with mods, and because and poor, this repo was a fork of the 2MaOcean, also thanks. This repo is being maintain not so constantly but is not really abandon like the others. Also because it was impossible to use java mods or they were on lenguajes that i couldn't understand. 
+
+Also remenber if you like the repo you can star 💎👀.
+
 ## Features and Const
 
 The workflow by fork, can make a mindustry with java mods that an ios official app cant because of Apple rules. But some mods, that require Just In Time, will fail/crash, because of Apple sandbox system. 
