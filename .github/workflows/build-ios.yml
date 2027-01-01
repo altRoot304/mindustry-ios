@@ -1,17 +1,9 @@
-# Mindustry iOS unsigned IPA builder (managed by iOS port project)
-name: Build Mindustry iOS
+# Mindustry iOS unsigned IPA builder - MAIN (clean/vanilla, no Java mods)
+name: Build Mindustry iOS (Main)
 
 on:
   workflow_dispatch:
     inputs:
-      release_channel:
-        description: "Release stream: main (latest-ipa) or mods (latest-ipa-mods)"
-        type: choice
-        options:
-          - main
-          - mods
-        required: true
-        default: "main"
       min_ios:
         description: "Minimum iOS version (15.0 / 13.0 / 12.0; ANGLE libs need 11+)"
         required: false
@@ -20,19 +12,15 @@ on:
         description: "Build version string; app version becomes 8.<this> (empty = copy Anuke's latest version)"
         required: false
         default: ""
-      with_java_mods:
-        description: "Bundle jars from ios/javamods/ into the app"
-        type: boolean
-        required: false
-        default: true
+  schedule:
+    # Optional: checks daily at 06:00 UTC for a new Anuken/Mindustry release
+    - cron: "0 6 * * *"
 
 permissions:
   contents: write
 
 jobs:
   build:
-    # macos-15: Xcode 16.x, proven RoboVM AOT compatibility (same stack as
-    # Card-Forge/forge's production iOS workflow, verified through 2026).
     runs-on: macos-15-intel
     timeout-minutes: 300
     steps:
@@ -41,7 +29,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Resolve build version and release stream
+      - name: Resolve build version
         id: ver
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,22 +43,8 @@ jobs:
               BUILD_VER="$(date -u +%Y%m%d.%H%M)"
             fi
           fi
-
-          if [ "${{ github.event.inputs.release_channel }}" = "mods" ]; then
-            TAG="latest-ipa-mods"
-            SOURCE_NAME="Mindustry iOS (Mods)"
-            SUFFIX="-mods"
-          else
-            TAG="latest-ipa"
-            SOURCE_NAME="Mindustry iOS"
-            SUFFIX=""
-          fi
-
           echo "build_version=${BUILD_VER}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "source_name=${SOURCE_NAME}" >> "$GITHUB_OUTPUT"
-          echo "suffix=${SUFFIX}" >> "$GITHUB_OUTPUT"
-          echo "Resolved build_version: ${BUILD_VER}, tag: ${TAG}"
+          echo "Resolved build_version: ${BUILD_VER}"
 
       - name: Clone Arc into the expected sibling directory
         run: |
@@ -100,26 +74,17 @@ jobs:
           path: ~/.robovm
           key: robovm-sdk-${{ runner.os }}-xcode16
 
-      - name: Build unsigned IPA
+      - name: Build unsigned IPA (Main - No Java Mods)
         run: |
           unset ANDROID_HOME
           unset ANDROID_SDK_ROOT
-          ARGS="ios:createIPA --stacktrace"
-          if [ -n "${{ github.event.inputs.min_ios }}" ]; then
-            ARGS="$ARGS -Pminios=${{ github.event.inputs.min_ios }}"
+          MIN_IOS="${{ github.event.inputs.min_ios }}"
+          if [ -z "$MIN_IOS" ]; then
+            MIN_IOS="15.0"
           fi
-          ARGS="$ARGS -Pbuildversion=${{ steps.ver.outputs.build_version }}"
-
-          # Auto-disable java mods if unchecked OR if ios/javamods/ has no .jar files
-          JAR_COUNT=$(find ios/javamods -maxdepth 2 -name "*.jar" 2>/dev/null | wc -l | tr -d ' ')
-          if [ "${{ github.event.inputs.with_java_mods }}" != "true" ] || [ "$JAR_COUNT" -eq 0 ]; then
-            echo "Disabling Java mods loader (with_java_mods=${{ github.event.inputs.with_java_mods }}, jars found=${JAR_COUNT})"
-            rm -rf ios/javamods
-          else
-            echo "Bundling ${JAR_COUNT} Java mod jar(s) from ios/javamods/"
-          fi
-
-          ./gradlew $ARGS
+          # Strictly remove Java mods so the Main stream is always clean
+          rm -rf ios/javamods
+          ./gradlew ios:createIPA --stacktrace -Pminios="$MIN_IOS" -Pbuildversion="${{ steps.ver.outputs.build_version }}"
 
       - name: Collect IPA and compute metadata
         id: meta
@@ -129,9 +94,8 @@ jobs:
           test -n "$IPA"
 
           BUILD_VER="${{ steps.ver.outputs.build_version }}"
-          SUFFIX="${{ steps.ver.outputs.suffix }}"
           APP_VERSION="8.${BUILD_VER}"
-          IPA_NAME="Mindustry-iOS-${BUILD_VER}${SUFFIX}.ipa"
+          IPA_NAME="Mindustry-iOS-${BUILD_VER}.ipa"
           cp "$IPA" "out/${IPA_NAME}"
 
           SIZE_BYTES=$(stat -f%z "out/${IPA_NAME}")
@@ -146,17 +110,20 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v6
         with:
-          name: mindustry-ios-${{ github.event.inputs.release_channel }}-unsigned-ipa
+          name: mindustry-ios-main-unsigned-ipa
           path: out/*.ipa
           if-no-files-found: error
 
       - name: Generate LiveContainer / AltStore source JSON
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
-          SOURCE_NAME="${{ steps.ver.outputs.source_name }}"
+          TAG="latest-ipa"
           REPO="${{ github.repository }}"
           OWNER="${{ github.repository_owner }}"
           BRANCH="${{ github.ref_name }}"
+          MIN_IOS="${{ github.event.inputs.min_ios }}"
+          if [ -z "$MIN_IOS" ]; then
+            MIN_IOS="15.0"
+          fi
           IPA_NAME="${{ steps.meta.outputs.ipa_name }}"
           DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/${IPA_NAME}"
           SOURCE_URL="https://github.com/${REPO}/releases/download/${TAG}/apps.json"
@@ -179,14 +146,12 @@ jobs:
           else
             APP_ICON_URL="${SOURCE_ICON_URL}"
           fi
-          echo "Using source iconURL: ${SOURCE_ICON_URL}"
-          echo "Using app iconURL: ${APP_ICON_URL}"
 
           cat > out/apps.json <<EOF
           {
-            "name": "${SOURCE_NAME}",
-            "identifier": "${REPO//\//.}.${{ github.event.inputs.release_channel }}.source",
-            "subtitle": "Unsigned iOS builds for LiveContainer (${{ github.event.inputs.release_channel }})",
+            "name": "Mindustry iOS",
+            "identifier": "${REPO//\//.}.main.source",
+            "subtitle": "Unsigned clean iOS builds for LiveContainer",
             "iconURL": "${SOURCE_ICON_URL}",
             "sourceURL": "${SOURCE_URL}",
             "apps": [
@@ -196,9 +161,9 @@ jobs:
                 "developerName": "Anuken / iOS Port",
                 "version": "${{ steps.meta.outputs.app_version }}",
                 "versionDate": "${{ steps.meta.outputs.version_date }}",
-                "versionDescription": "Unsigned IPA (${{ github.event.inputs.release_channel }}) built with min iOS ${{ github.event.inputs.min_ios }} (java mods: ${{ github.event.inputs.with_java_mods }}).",
+                "versionDescription": "Clean unsigned IPA built with min iOS ${MIN_IOS} (no Java mods).",
                 "downloadURL": "${DOWNLOAD_URL}",
-                "localizedDescription": "Mindustry port for iOS. Install via LiveContainer (JIT-Less / certificate import required).",
+                "localizedDescription": "Mindustry port for iOS (clean build). Install via LiveContainer.",
                 "iconURL": "${APP_ICON_URL}",
                 "tintColor": "f5a623",
                 "size": ${{ steps.meta.outputs.size_bytes }}
@@ -207,22 +172,22 @@ jobs:
           }
           EOF
 
-      - name: Publish IPA and apps.json to release
+      - name: Publish IPA and apps.json to latest-ipa release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
+          TAG="latest-ipa"
           REPO="${{ github.repository }}"
           IPA_PATH="out/${{ steps.meta.outputs.ipa_name }}"
           JSON_PATH="out/apps.json"
           IPA_NAME="$(basename "$IPA_PATH")"
           JSON_NAME="$(basename "$JSON_PATH")"
-          RELEASE_TITLE="${{ steps.ver.outputs.source_name }} (${{ steps.meta.outputs.app_version }})"
+          RELEASE_TITLE="Mindustry iOS (${{ steps.meta.outputs.app_version }})"
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" "$IPA_PATH" "$JSON_PATH" \
               --title "$RELEASE_TITLE" \
-              --notes "Unsigned IPA + LiveContainer/AltStore source JSON (apps.json) for stream: ${{ github.event.inputs.release_channel }}."
+              --notes "Clean unsigned IPA + LiveContainer/AltStore source JSON (apps.json)."
           else
             for ASSET_NAME in "$IPA_NAME" "$JSON_NAME"; do
               ASSET_ID=$(gh api "repos/${REPO}/releases/tags/${TAG}" \
@@ -234,5 +199,3 @@ jobs:
             gh release upload "$TAG" "$IPA_PATH" "$JSON_PATH"
             gh release edit "$TAG" --title "$RELEASE_TITLE"
           fi
-
-          echo "source_url: https://github.com/${REPO}/releases/download/${TAG}/apps.json"
