@@ -76,9 +76,16 @@ jobs:
             ARGS="$ARGS -Pminios=${{ github.event.inputs.min_ios }}"
           fi
           ARGS="$ARGS -Pbuildversion=${{ steps.ver.outputs.build_version }}"
-          if [ "${{ github.event.inputs.with_java_mods }}" != "true" ]; then
+
+          # Auto-disable java mods if unchecked OR if ios/javamods/ has no .jar files
+          JAR_COUNT=$(find ios/javamods -maxdepth 2 -name "*.jar" 2>/dev/null | wc -l | tr -d ' ')
+          if [ "${{ github.event.inputs.with_java_mods }}" != "true" ] || [ "$JAR_COUNT" -eq 0 ]; then
+            echo "Disabling Java mods loader (with_java_mods=${{ github.event.inputs.with_java_mods }}, jars found=${JAR_COUNT})"
             rm -rf ios/javamods
+          else
+            echo "Bundling ${JAR_COUNT} Java mod jar(s) from ios/javamods/"
           fi
+
           ./gradlew $ARGS
 
       - name: Collect IPA and compute metadata
@@ -113,18 +120,39 @@ jobs:
         run: |
           TAG="latest-ipa"
           REPO="${{ github.repository }}"
+          OWNER="${{ github.repository_owner }}"
+          BRANCH="${{ github.ref_name }}"
           IPA_NAME="${{ steps.meta.outputs.ipa_name }}"
           DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/${IPA_NAME}"
           SOURCE_URL="https://github.com/${REPO}/releases/download/${TAG}/apps.json"
-
-          # Change this if your IPA's Info.plist uses a different CFBundleIdentifier
+          SOURCE_ICON_URL="https://github.com/${OWNER}.png"
           BUNDLE_ID="io.anuke.mindustry"
+
+          APP_ICON_REL=""
+          for candidate in \
+            "ios/data/Assets.xcassets/AppIcon.appiconset/icon-main.png" \
+            "core/assets/icons/icon.png" \
+            "ios/assets/Icon.png"; do
+            if [ -f "$candidate" ]; then
+              APP_ICON_REL="$candidate"
+              break
+            fi
+          done
+
+          if [ -n "$APP_ICON_REL" ]; then
+            APP_ICON_URL="https://raw.githubusercontent.com/${REPO}/${BRANCH}/${APP_ICON_REL}"
+          else
+            APP_ICON_URL="${SOURCE_ICON_URL}"
+          fi
+          echo "Using source iconURL: ${SOURCE_ICON_URL}"
+          echo "Using app iconURL: ${APP_ICON_URL}"
 
           cat > out/apps.json <<EOF
           {
             "name": "Mindustry iOS",
             "identifier": "${REPO//\//.}.source",
             "subtitle": "Unsigned iOS builds for LiveContainer",
+            "iconURL": "${SOURCE_ICON_URL}",
             "sourceURL": "${SOURCE_URL}",
             "apps": [
               {
@@ -136,7 +164,7 @@ jobs:
                 "versionDescription": "Unsigned IPA built with min iOS ${{ github.event.inputs.min_ios }} (java mods: ${{ github.event.inputs.with_java_mods }}).",
                 "downloadURL": "${DOWNLOAD_URL}",
                 "localizedDescription": "Mindustry port for iOS. Install via LiveContainer (JIT-Less / certificate import required).",
-                "iconURL": "https://raw.githubusercontent.com/${REPO}/main/ios/assets/Icon.png",
+                "iconURL": "${APP_ICON_URL}",
                 "tintColor": "f5a623",
                 "size": ${{ steps.meta.outputs.size_bytes }}
               }
