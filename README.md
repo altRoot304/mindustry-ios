@@ -76,6 +76,10 @@ The following is a non-exhaustive list of the "source" of generated code in `min
 Gradle may take up to several minutes to download files. Be patient. <br>
 After building, the output .JAR file should be in `/desktop/build/libs/Mindustry.jar` for desktop builds, and in `/server/build/libs/server-release.jar` for server builds.
 
+## Status 
+
+Working as currently `1 of January 2027`.
+
 ## Feature Requests
 
 Post feature requests and feedback (anuke owner github) [here](https://github.com/Anuken/Mindustry-Suggestions/issues/new/choose).
