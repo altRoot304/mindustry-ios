@@ -4,6 +4,14 @@ name: Build Mindustry iOS
 on:
   workflow_dispatch:
     inputs:
+      release_channel:
+        description: "Release stream: main (latest-ipa) or mods (latest-ipa-mods)"
+        type: choice
+        options:
+          - main
+          - mods
+        required: true
+        default: "main"
       min_ios:
         description: "Minimum iOS version (15.0 / 13.0 / 12.0; ANGLE libs need 11+)"
         required: false
@@ -33,7 +41,7 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Resolve build version
+      - name: Resolve build version and release stream
         id: ver
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,12 +55,37 @@ jobs:
               BUILD_VER="$(date -u +%Y%m%d.%H%M)"
             fi
           fi
+
+          if [ "${{ github.event.inputs.release_channel }}" = "mods" ]; then
+            TAG="latest-ipa-mods"
+            SOURCE_NAME="Mindustry iOS (Mods)"
+            SUFFIX="-mods"
+          else
+            TAG="latest-ipa"
+            SOURCE_NAME="Mindustry iOS"
+            SUFFIX=""
+          fi
+
           echo "build_version=${BUILD_VER}" >> "$GITHUB_OUTPUT"
-          echo "Resolved build_version: ${BUILD_VER}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "source_name=${SOURCE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "suffix=${SUFFIX}" >> "$GITHUB_OUTPUT"
+          echo "Resolved build_version: ${BUILD_VER}, tag: ${TAG}"
 
       - name: Clone Arc into the expected sibling directory
         run: |
-          git clone --depth 1 https://github.com/Anuken/Arc.git "$GITHUB_WORKSPACE/../Arc"
+          TARGET_DIR="$GITHUB_WORKSPACE/../Arc"
+          rm -rf "$TARGET_DIR"
+          for attempt in 1 2 3 4 5; do
+            echo "Cloning Arc (attempt ${attempt}/5)..."
+            if git -c http.lowSpeedLimit=0 -c http.lowSpeedTime=999999 clone --depth 1 https://github.com/Anuken/Arc.git "$TARGET_DIR"; then
+              exit 0
+            fi
+            rm -rf "$TARGET_DIR"
+            sleep $((attempt * 5))
+          done
+          echo "Failed to clone Arc after 5 attempts."
+          exit 1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -96,8 +129,9 @@ jobs:
           test -n "$IPA"
 
           BUILD_VER="${{ steps.ver.outputs.build_version }}"
+          SUFFIX="${{ steps.ver.outputs.suffix }}"
           APP_VERSION="8.${BUILD_VER}"
-          IPA_NAME="Mindustry-iOS-${BUILD_VER}.ipa"
+          IPA_NAME="Mindustry-iOS-${BUILD_VER}${SUFFIX}.ipa"
           cp "$IPA" "out/${IPA_NAME}"
 
           SIZE_BYTES=$(stat -f%z "out/${IPA_NAME}")
@@ -112,13 +146,14 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v6
         with:
-          name: mindustry-ios-unsigned-ipa
+          name: mindustry-ios-${{ github.event.inputs.release_channel }}-unsigned-ipa
           path: out/*.ipa
           if-no-files-found: error
 
       - name: Generate LiveContainer / AltStore source JSON
         run: |
-          TAG="latest-ipa"
+          TAG="${{ steps.ver.outputs.tag }}"
+          SOURCE_NAME="${{ steps.ver.outputs.source_name }}"
           REPO="${{ github.repository }}"
           OWNER="${{ github.repository_owner }}"
           BRANCH="${{ github.ref_name }}"
@@ -149,9 +184,9 @@ jobs:
 
           cat > out/apps.json <<EOF
           {
-            "name": "Mindustry iOS",
-            "identifier": "${REPO//\//.}.source",
-            "subtitle": "Unsigned iOS builds for LiveContainer",
+            "name": "${SOURCE_NAME}",
+            "identifier": "${REPO//\//.}.${{ github.event.inputs.release_channel }}.source",
+            "subtitle": "Unsigned iOS builds for LiveContainer (${{ github.event.inputs.release_channel }})",
             "iconURL": "${SOURCE_ICON_URL}",
             "sourceURL": "${SOURCE_URL}",
             "apps": [
@@ -161,7 +196,7 @@ jobs:
                 "developerName": "Anuken / iOS Port",
                 "version": "${{ steps.meta.outputs.app_version }}",
                 "versionDate": "${{ steps.meta.outputs.version_date }}",
-                "versionDescription": "Unsigned IPA built with min iOS ${{ github.event.inputs.min_ios }} (java mods: ${{ github.event.inputs.with_java_mods }}).",
+                "versionDescription": "Unsigned IPA (${{ github.event.inputs.release_channel }}) built with min iOS ${{ github.event.inputs.min_ios }} (java mods: ${{ github.event.inputs.with_java_mods }}).",
                 "downloadURL": "${DOWNLOAD_URL}",
                 "localizedDescription": "Mindustry port for iOS. Install via LiveContainer (JIT-Less / certificate import required).",
                 "iconURL": "${APP_ICON_URL}",
@@ -176,18 +211,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="latest-ipa"
+          TAG="${{ steps.ver.outputs.tag }}"
           REPO="${{ github.repository }}"
           IPA_PATH="out/${{ steps.meta.outputs.ipa_name }}"
           JSON_PATH="out/apps.json"
           IPA_NAME="$(basename "$IPA_PATH")"
           JSON_NAME="$(basename "$JSON_PATH")"
-          RELEASE_TITLE="Mindustry iOS (${{ steps.meta.outputs.app_version }})"
+          RELEASE_TITLE="${{ steps.ver.outputs.source_name }} (${{ steps.meta.outputs.app_version }})"
 
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" "$IPA_PATH" "$JSON_PATH" \
               --title "$RELEASE_TITLE" \
-              --notes "Unsigned IPA + LiveContainer/AltStore source JSON (apps.json)."
+              --notes "Unsigned IPA + LiveContainer/AltStore source JSON (apps.json) for stream: ${{ github.event.inputs.release_channel }}."
           else
             for ASSET_NAME in "$IPA_NAME" "$JSON_NAME"; do
               ASSET_ID=$(gh api "repos/${REPO}/releases/tags/${TAG}" \
