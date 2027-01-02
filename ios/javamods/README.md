@@ -1,3 +1,9 @@
+## Some Information
+
+put your java mods ALSO HERE, not only on bundled-mods, but also here, OR THEY WILL NOT WORK AND CRASH.
+
+btw delete any mods that you dont want, cuz they are my 😡.
+
 # Java Mod Bundling Directory
 
 Place the Java mod `.jar` files you want bundled into the IPA in this directory (commit them to the repository, then trigger a build).
