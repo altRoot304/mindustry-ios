@@ -1,7 +1,7 @@
-# Java 模组打包目录
+# Java Mod Bundling Directory
 
-把要打包进 IPA 的 Java 模组 jar 放在本目录（提交到仓库后触发构建即可）。
+Place the Java mod `.jar` files you want bundled into the IPA in this directory (commit them to the repository, then trigger a build).
 
-- 构建时这些 jar 会被 AOT 编译进可执行文件，并自动注册 force-link 规则；
-- 安装后仍需在游戏内导入同一个 jar 文件，游戏会识别元数据并直接使用内置类；
-- 若 jar 未包含在本次构建中，游戏会提示加载失败，不影响其他模组。
+- During the build, these `.jar` files will be AOT-compiled into the executable, and `force-link` rules will be registered automatically;
+- After installing, you still need to import the same `.jar` file inside the game—the game will recognize its metadata and use the built-in classes directly;
+- If a `.jar` was not included in the current build, the game will report a load failure without affecting other mods.
