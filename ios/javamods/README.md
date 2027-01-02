@@ -1,4 +1,4 @@
-## Some Information
+## Some Information (.jar)
 
 put your java mods ALSO HERE, not only on bundled-mods, but also here, OR THEY WILL NOT WORK AND CRASH.
 
